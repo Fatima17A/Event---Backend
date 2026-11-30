@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 const Product = require("../model/productmodel");
-const ApiFeatures = require("../utils/apiFeatures"); // ✅ Ensure this import exists
+const ApiFeatures = require("../utils/apifeatures"); // ✅ Ensure this import exists
 
 // Get all products
 exports.getAllProducts = async (req, res) => {
