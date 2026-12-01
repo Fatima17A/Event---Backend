@@ -1,4 +1,11 @@
 require("dotenv").config({ path: "./config.env" }); 
+const bufferModule = require("buffer");
+
+// The JWT dependency assumes SlowBuffer is exported by the runtime.
+if (!bufferModule.SlowBuffer) {
+  bufferModule.SlowBuffer = bufferModule.Buffer;
+}
+
 const express = require("express");
 const database = require("./database");
 const cookieParser = require("cookie-parser");
