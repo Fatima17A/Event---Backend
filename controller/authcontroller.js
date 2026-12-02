@@ -14,6 +14,35 @@ const signToken = (id) => {
   });
 };
 
+const getAvatarData = async (req) => {
+  if (req.file) {
+    return {
+      public_id: req.file.filename,
+      url: req.file.path,
+    };
+  }
+
+  const avatarInput = req.body?.avatar;
+  if (avatarInput === undefined || avatarInput === null || avatarInput === "") {
+    return undefined;
+  }
+
+  if (typeof avatarInput !== "string") {
+    throw new Error("Avatar must be an image file or a base64-encoded image.");
+  }
+
+  const uploadedAvatar = await cloudinary.uploader.upload(avatarInput, {
+    folder: "avatars",
+    width: 150,
+    crop: "scale",
+  });
+
+  return {
+    public_id: uploadedAvatar.public_id,
+    url: uploadedAvatar.secure_url,
+  };
+};
+
 const createSendToken = (user, statusCode, res) => {
   const token = signToken(user._id);
   const userData = user.toObject();
@@ -43,12 +72,8 @@ exports.signup = async (req, res) => {
       password: req.body.password,
     };
 
-    if (req.file) {
-      userData.avatar = {
-        public_id: req.file.filename,
-        url: req.file.path,
-      };
-    }
+    const avatar = await getAvatarData(req);
+    if (avatar) userData.avatar = avatar;
 
     const newUser = await User.create(userData);
     createSendToken(newUser, 201, res);
@@ -386,12 +411,8 @@ exports.updateuserrole = async (req , res) => {
               email: req.body.email,
             };
         
-            if (req.file) {
-              newUserData.avatar = {
-                public_id: req.file.filename,
-                url: req.file.path,
-              };
-            }
+            const avatar = await getAvatarData(req);
+            if (avatar) newUserData.avatar = avatar;
         
             const updatedUser = await User.findByIdAndUpdate(
               req.user.id,
