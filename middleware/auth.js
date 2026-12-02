@@ -37,6 +37,7 @@ exports.authorizeRoles = (...roles) => {
 
       next();
     } catch (error) {
+      console.error("Auth error:", error.message);
       return res.status(403).json({ message: "Authorization failed" });
     }
   };
