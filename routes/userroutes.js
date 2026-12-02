@@ -13,7 +13,7 @@ router
 
 router
   .route('/signup')
-  .post(authController.signup); // Remove GET request
+  .post(upload.single("avatar"), authController.signup);
 
 router
   .route('/login')

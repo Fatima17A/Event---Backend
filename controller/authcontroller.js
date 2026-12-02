@@ -16,6 +16,8 @@ const signToken = (id) => {
 
 const createSendToken = (user, statusCode, res) => {
   const token = signToken(user._id);
+  const userData = user.toObject();
+  delete userData.password;
   const cookieOptions = {
     expires: new Date(
       Date.now() + (process.env.JWT_COOKIE_EXPIRES_IN || 90) * 24 * 60 * 60 * 1000
@@ -29,21 +31,26 @@ const createSendToken = (user, statusCode, res) => {
   res.status(statusCode).json({
     status: "success",
     token,
-    user
+    user: userData
   });
 };
 
 exports.signup = async (req, res) => {
   try {
-    const newUser = await User.create({
+    const userData = {
       name: req.body.name,
       email: req.body.email,
       password: req.body.password,
-      avatar: {
-        public_id: "this is a sample id",
-        url: "profilepicture",
-      },
-    });
+    };
+
+    if (req.file) {
+      userData.avatar = {
+        public_id: req.file.filename,
+        url: req.file.path,
+      };
+    }
+
+    const newUser = await User.create(userData);
     createSendToken(newUser, 201, res);
   } catch (err) {
     res.status(400).json({ status: "fail", message: err.message });
@@ -380,18 +387,9 @@ exports.updateuserrole = async (req , res) => {
             };
         
             if (req.file) {
-              // ✅ Upload image to Cloudinary
-              const result = await cloudinary.uploader.upload(req.file.path, {
-                folder: "avatars",
-                width: 150,
-                crop: "scale",
-              });
-        
-              // ✅ Delete old avatar if needed (optional)
-        
               newUserData.avatar = {
-                public_id: result.public_id,
-                url: result.secure_url,
+                public_id: req.file.filename,
+                url: req.file.path,
               };
             }
         
