@@ -4,6 +4,7 @@ const bcrypt = require("bcryptjs");
 const sendEmail = require("../utils/email");
 const crypto = require("crypto");
 const cloudinary = require("cloudinary").v2;
+const RevokedToken = require("../model/revokedtokenmodel");
 
 const signToken = (id) => {
   if (!process.env.JWT_SECRET) {
@@ -111,8 +112,7 @@ exports.control = async (req, res, next) => {
   try {
     const authorization = req.get("authorization");
     const bearerToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
-    const invalidBearerToken = ["null", "undefined"].includes(bearerToken?.toLowerCase());
-    const token = invalidBearerToken ? req.cookies?.jwt : bearerToken || req.cookies?.jwt;
+    const token = bearerToken || req.cookies?.jwt;
     if (!token || token === "null") {
       return res.status(401).json({ status: "fail", message: "You are not logged in!" });
     }
@@ -125,6 +125,11 @@ exports.control = async (req, res, next) => {
         return res.status(401).json({ status: "fail", message: "Invalid or expired token" });
       }
       throw err;
+    }
+
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    if (await RevokedToken.exists({ tokenHash })) {
+      return res.status(401).json({ status: "fail", message: "Invalid or expired token" });
     }
 
     const user = await User.findById(decoded.id);
@@ -140,8 +145,27 @@ exports.control = async (req, res, next) => {
 
 exports.logout = async (req, res) => {
   try {
+    const authorization = req.get("authorization");
+    const bearerToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+    const token = bearerToken || req.cookies?.jwt;
+
+    if (token) {
+      try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        if (Number.isFinite(decoded.exp)) {
+          const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+          await RevokedToken.updateOne(
+            { tokenHash },
+            { $setOnInsert: { tokenHash, expiresAt: new Date(decoded.exp * 1000) } },
+            { upsert: true }
+          );
+        }
+      } catch (err) {
+        if (!(err instanceof jwt.JsonWebTokenError)) throw err;
+      }
+    }
+
     res.clearCookie("jwt", getAuthCookieOptions());
-    res.clearCookie("jwt", { ...getAuthCookieOptions(), path: "/" });
     res.status(200).json({ status: "success", message: "Logged out successfully" });
   } catch (err) {
     res.status(404).json({ status: "fail", message: err.message });
@@ -165,7 +189,9 @@ exports.forgotpassword = async (req, res) => {
     await user.save({ validateBeforeSave: false });
 
     // ✅ Send frontend reset URL (React runs on port 3000)
-    const resetURL = `http://localhost:3000/password/reset/${resetToken}`;
+    const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/$/, "");
+    //const resetURL = `http://localhost:3000/password/reset/${resetToken}`;
+    const resetURL = `${frontendUrl}/password/reset/${resetToken}`;
     console.log("Reset URL:", resetURL);
 
     const message = `Forgot your password?\nClick the link below to reset your password:\n${resetURL}\n\nThis link will expire in 15 minutes.`;

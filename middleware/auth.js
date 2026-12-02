@@ -1,5 +1,7 @@
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
 const User = require("../model/usermodel");
+const RevokedToken = require("../model/revokedtokenmodel");
 
 // Middleware to check if the user is authenticated
 exports.isAuthenticatedUser = async (req, res, next) => {
@@ -16,12 +18,22 @@ exports.isAuthenticatedUser = async (req, res, next) => {
     }
 
     // Verify the token
-    const decodedData = jwt.verify(token, process.env.JWT_SECRET);
+    let decodedData;
+    try {
+      decodedData = jwt.verify(token, process.env.JWT_SECRET);
+    } catch (error) {
+      return res.status(401).json({ message: "Authentication failed" });
+    }
+
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    if (await RevokedToken.exists({ tokenHash })) {
+      return res.status(401).json({ message: "Authentication failed" });
+    }
 
     req.user = await User.findById(decodedData.id);  // Find the user by ID in decoded token
     next();
   } catch (error) {
-    return res.status(401).json({ message: "Authentication failed" });
+    next(error);
   }
 };
 
