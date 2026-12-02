@@ -111,7 +111,8 @@ exports.control = async (req, res, next) => {
   try {
     const authorization = req.get("authorization");
     const bearerToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
-    const token = bearerToken || req.cookies?.jwt;
+    const invalidBearerToken = ["null", "undefined"].includes(bearerToken?.toLowerCase());
+    const token = invalidBearerToken ? req.cookies?.jwt : bearerToken || req.cookies?.jwt;
     if (!token || token === "null") {
       return res.status(401).json({ status: "fail", message: "You are not logged in!" });
     }
@@ -140,6 +141,7 @@ exports.control = async (req, res, next) => {
 exports.logout = async (req, res) => {
   try {
     res.clearCookie("jwt", getAuthCookieOptions());
+    res.clearCookie("jwt", { ...getAuthCookieOptions(), path: "/" });
     res.status(200).json({ status: "success", message: "Logged out successfully" });
   } catch (err) {
     res.status(404).json({ status: "fail", message: err.message });
