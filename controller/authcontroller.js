@@ -14,6 +14,13 @@ const signToken = (id) => {
   });
 };
 
+const getAuthCookieOptions = () => ({
+  httpOnly: true,
+  sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+  secure: process.env.NODE_ENV === "production",
+  path: "/api/v1",
+});
+
 const getAvatarData = async (req) => {
   if (req.file) {
     return {
@@ -48,14 +55,11 @@ const createSendToken = (user, statusCode, res) => {
   const userData = user.toObject();
   delete userData.password;
   const cookieOptions = {
+    ...getAuthCookieOptions(),
     expires: new Date(
       Date.now() + (process.env.JWT_COOKIE_EXPIRES_IN || 90) * 24 * 60 * 60 * 1000
     ),
-    httpOnly: true,
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
   };
-
-  if (process.env.NODE_ENV === "production") cookieOptions.secure = true;
   res.cookie("jwt", token, cookieOptions);
 
   res.status(statusCode).json({
@@ -135,7 +139,7 @@ exports.control = async (req, res, next) => {
 
 exports.logout = async (req, res) => {
   try {
-    res.cookie("jwt", "null", { expires: new Date(Date.now()), httpOnly: true });
+    res.clearCookie("jwt", getAuthCookieOptions());
     res.status(200).json({ status: "success", message: "Logged out successfully" });
   } catch (err) {
     res.status(404).json({ status: "fail", message: err.message });
