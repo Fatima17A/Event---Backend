@@ -52,6 +52,7 @@ const createSendToken = (user, statusCode, res) => {
       Date.now() + (process.env.JWT_COOKIE_EXPIRES_IN || 90) * 24 * 60 * 60 * 1000
     ),
     httpOnly: true,
+    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
   };
 
   if (process.env.NODE_ENV === "production") cookieOptions.secure = true;
@@ -104,12 +105,23 @@ exports.login = async (req, res) => {
 
 exports.control = async (req, res, next) => {
   try {
-    const token = req.cookies.jwt;
-    if (!token) {
+    const authorization = req.get("authorization");
+    const bearerToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+    const token = bearerToken || req.cookies?.jwt;
+    if (!token || token === "null") {
       return res.status(401).json({ status: "fail", message: "You are not logged in!" });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    let decoded;
+    try {
+      decoded = jwt.verify(token, process.env.JWT_SECRET);
+    } catch (err) {
+      if (err instanceof jwt.JsonWebTokenError) {
+        return res.status(401).json({ status: "fail", message: "Invalid or expired token" });
+      }
+      throw err;
+    }
+
     const user = await User.findById(decoded.id);
     if (!user) {
       return res.status(401).json({ status: "fail", message: "User no longer exists!" });
